@@ -7,6 +7,7 @@ body {
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   background: #000;
 }
 
@@ -14,12 +15,17 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #app canvas {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
 }
 
 #hud {
@@ -89,6 +95,7 @@ body {
   flex-direction: column;
   gap: 6px;
   align-items: center;
+  max-width: 100vw;
   pointer-events: auto;
   transition: opacity 0.2s;
 }
@@ -101,9 +108,18 @@ body {
 .picker-row {
   display: flex;
   gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+
+.picker-row::-webkit-scrollbar {
+  display: none;
 }
 
 .picker-btn {
+  flex: 0 0 auto;
   font-family: inherit;
   font-size: 12px;
   padding: 6px 10px;
@@ -121,4 +137,24 @@ body {
 .picker-btn.selected {
   background: rgba(192, 132, 252, 0.5);
   border-color: #c084fc;
+}
+
+@media (max-width: 700px), (pointer: coarse) {
+  .picker-btn {
+    font-size: 13px;
+    padding: 10px 12px;
+  }
+
+  #mute-btn {
+    padding: 10px 12px;
+  }
+
+  #asset-picker {
+    bottom: 96px;
+  }
+
+  #power-bar-wrap {
+    bottom: 56px;
+    width: 200px;
+  }
 }

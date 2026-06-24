@@ -248,6 +248,7 @@ async function main() {
 
   // --- debug tuning panel -----------------------------------------------------------
   const gui = new GUI({ title: 'Phase 2 debug' });
+  if (window.matchMedia('(max-width: 700px), (pointer: coarse)').matches) gui.hide();
   const physicsFolder = gui.addFolder('Physics');
   physicsFolder
     .add({ gravityY: -9.81 }, 'gravityY', -20, 0, 0.1)
