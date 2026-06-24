@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Physics, RAPIER } from '../core/Physics';
 import { RotationTracker, isUpright } from './Trackers';
-import { buildAsset, type ShapeId, type AssetBuild } from '../assets/AssetFactory';
+import type { ShapeId } from '../assets/AssetFactory';
 import type { MaterialId } from '../assets/materials';
+import { buildCompound, singlePart, type FusionPart, type BlendedMaterial } from '../fusion/CompoundAsset';
 
 export type FlipperState = 'ready' | 'airborne' | 'settled' | 'shattered';
 
@@ -26,12 +27,16 @@ export interface LandingResult {
 
 const CONTACT_FORCE_THRESHOLD = 3;
 
-/** The single active flippable object: owns its body/mesh and the launch -> airborne -> settled/shattered state machine. */
+/**
+ * The single active flippable object. Owns one rigid body which may carry several
+ * colliders (a fused/compound build) and the launch -> airborne -> settled/shattered
+ * state machine. A plain single asset is just a one-part compound.
+ */
 export class Flipper {
-  mesh: THREE.Mesh;
+  object: THREE.Object3D;
   body: RAPIER.RigidBody;
-  collider: RAPIER.Collider;
-  asset: AssetBuild;
+  colliders: RAPIER.Collider[];
+  blended: BlendedMaterial;
   state: FlipperState = 'ready';
 
   // per-flight trick tallies, reset on each launch
@@ -48,67 +53,85 @@ export class Flipper {
   private readonly opts: FlipperOptions;
   private readonly spawnPoint: THREE.Vector3;
   private readonly tracker = new RotationTracker();
-  private shapeId: ShapeId;
-  private materialId: MaterialId;
+  private parts: FusionPart[];
+  private colliderHandles = new Set<number>();
   private restStepCount = 0;
   private airTime = 0;
 
-  constructor(physics: Physics, scene: THREE.Scene, opts: FlipperOptions, shapeId: ShapeId, materialId: MaterialId) {
+  constructor(physics: Physics, scene: THREE.Scene, opts: FlipperOptions, parts: FusionPart[]) {
     this.physics = physics;
     this.scene = scene;
     this.opts = opts;
     this.spawnPoint = opts.spawnPoint.clone();
-    this.shapeId = shapeId;
-    this.materialId = materialId;
+    this.parts = parts;
 
     const built = this.build();
-    this.asset = built.asset;
-    this.mesh = built.mesh;
+    this.blended = built.blended;
+    this.object = built.object;
     this.body = built.body;
-    this.collider = built.collider;
+    this.colliders = built.colliders;
   }
 
-  private build(): { asset: AssetBuild; mesh: THREE.Mesh; body: RAPIER.RigidBody; collider: RAPIER.Collider } {
-    const asset = buildAsset(this.shapeId, this.materialId);
-    const mesh = new THREE.Mesh(asset.geometry, new THREE.MeshStandardMaterial({ color: asset.material.color }));
-    mesh.castShadow = true;
-    this.scene.add(mesh);
+  private build(): { blended: BlendedMaterial; object: THREE.Object3D; body: RAPIER.RigidBody; colliders: RAPIER.Collider[] } {
+    const compound = buildCompound(this.parts);
+    this.scene.add(compound.object);
 
     const body = this.physics.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic().setTranslation(this.spawnPoint.x, this.spawnPoint.y, this.spawnPoint.z),
     );
-    const events = asset.material.shatters || asset.material.dents
+    const events = compound.blended.shatters || compound.blended.dents
       ? RAPIER.ActiveEvents.COLLISION_EVENTS | RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS
       : RAPIER.ActiveEvents.COLLISION_EVENTS;
-    const colliderDesc = asset.colliderDesc.setActiveEvents(events).setContactForceEventThreshold(CONTACT_FORCE_THRESHOLD);
-    const collider = this.physics.world.createCollider(colliderDesc, body);
 
-    return { asset, mesh, body, collider };
+    this.colliderHandles = new Set<number>();
+    const colliders = compound.colliderDescs.map((desc) => {
+      const collider = this.physics.world.createCollider(
+        desc.setActiveEvents(events).setContactForceEventThreshold(CONTACT_FORCE_THRESHOLD),
+        body,
+      );
+      this.colliderHandles.add(collider.handle);
+      return collider;
+    });
+
+    return { blended: compound.blended, object: compound.object, body, colliders };
   }
 
   private teardown(): void {
-    this.scene.remove(this.mesh);
-    this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-    this.physics.world.removeRigidBody(this.body);
+    this.scene.remove(this.object);
+    this.object.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    });
+    this.physics.world.removeRigidBody(this.body); // also removes its colliders
   }
 
   private rebuild(): void {
     this.teardown();
     const built = this.build();
-    this.asset = built.asset;
-    this.mesh = built.mesh;
+    this.blended = built.blended;
+    this.object = built.object;
     this.body = built.body;
-    this.collider = built.collider;
+    this.colliders = built.colliders;
     this.state = 'ready';
   }
 
-  /** Swap shape/material — only while resting between flips. Destroys and recreates the body/mesh. */
-  setAsset(shapeId: ShapeId, materialId: MaterialId): void {
+  /** True if the given collider handle belongs to this flipper (any of its parts). */
+  ownsCollider(handle: number): boolean {
+    return this.colliderHandles.has(handle);
+  }
+
+  /** Swap to a (possibly fused) build — only while resting between flips. Recreates the body/mesh. */
+  setParts(parts: FusionPart[]): void {
     if (this.state === 'airborne') return;
-    this.shapeId = shapeId;
-    this.materialId = materialId;
+    this.parts = parts;
     this.rebuild();
+  }
+
+  /** Convenience for the play-mode shape/material pickers: a single-part build. */
+  setAsset(shapeId: ShapeId, materialId: MaterialId): void {
+    this.setParts(singlePart(shapeId, materialId));
   }
 
   launch(linvel: THREE.Vector3, angvel: THREE.Vector3): void {
@@ -168,7 +191,7 @@ export class Flipper {
   }
 
   registerFireTouch(): boolean {
-    if (this.state !== 'airborne' || !this.asset.material.burns || this.burnedThisFlight) return false;
+    if (this.state !== 'airborne' || !this.blended.burns || this.burnedThisFlight) return false;
     this.burnedThisFlight = true;
     return true;
   }
@@ -200,7 +223,7 @@ export class Flipper {
     };
   }
 
-  /** Return to the ready state at the spawn point with a fresh asset for the next flip. */
+  /** Return to the ready state at the spawn point with a fresh build for the next flip. */
   reset(): void {
     this.rebuild();
   }

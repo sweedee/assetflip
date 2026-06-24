@@ -139,10 +139,103 @@ body {
   border-color: #c084fc;
 }
 
+#fuse-btn {
+  margin-top: 2px;
+  background: rgba(192, 132, 252, 0.25);
+  border-color: #c084fc;
+}
+
+#workbench {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: ui-monospace, Consolas, monospace;
+  color: #fff;
+}
+
+#workbench-panel {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 94vw);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 16px;
+  background: rgba(16, 16, 22, 0.86);
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  border-radius: 12px;
+  pointer-events: auto;
+}
+
+.wb-title {
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.wb-hint,
+.wb-section {
+  font-size: 12px;
+  opacity: 0.7;
+  text-align: center;
+}
+
+.wb-section {
+  margin-top: 4px;
+  opacity: 0.85;
+}
+
+.wb-dir-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.wb-dir-grid .picker-btn {
+  width: 100%;
+}
+
+.wb-count {
+  font-size: 13px;
+  color: #c084fc;
+}
+
+.wb-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.wb-action {
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(30, 30, 36, 0.8);
+  color: #fff;
+  cursor: pointer;
+}
+
+.wb-action.wb-primary {
+  background: rgba(74, 222, 128, 0.35);
+  border-color: #4ade80;
+  font-weight: bold;
+}
+
 @media (max-width: 700px), (pointer: coarse) {
   .picker-btn {
     font-size: 13px;
     padding: 10px 12px;
+  }
+
+  .wb-action {
+    padding: 10px 14px;
   }
 
   #mute-btn {

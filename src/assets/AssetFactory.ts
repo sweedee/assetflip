@@ -71,3 +71,8 @@ export function buildAsset(shapeId: ShapeId, materialId: MaterialId): AssetBuild
 export function shapeLabel(id: ShapeId): string {
   return SHAPES[id].label;
 }
+
+/** Half-extents of a shape's bounding box — used by the fusion workbench for face-snapping. */
+export function shapeHalfExtents(id: ShapeId): THREE.Vector3 {
+  return SHAPES[id].halfExtents.clone();
+}

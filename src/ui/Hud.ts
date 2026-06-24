@@ -6,6 +6,7 @@ export interface HudCallbacks {
   onSelectShape: (id: ShapeId) => void;
   onSelectMaterial: (id: MaterialId) => void;
   onToggleMute: () => void;
+  onOpenWorkbench: () => void;
 }
 
 /** HTML/CSS overlay: score, combo, result breakdown, asset picker, drag power bar/aim line, mute toggle. */
@@ -16,6 +17,7 @@ export class Hud {
   private readonly resultEl: HTMLElement;
   private readonly fpsEl: HTMLElement;
   private readonly muteBtn: HTMLElement;
+  private readonly fuseBtn: HTMLElement;
   private readonly powerBarWrap: HTMLElement;
   private readonly powerBarFill: HTMLElement;
   private readonly aimLine: HTMLElement;
@@ -38,6 +40,7 @@ export class Hud {
       <div id="asset-picker">
         <div class="picker-row">${shapeButtonsHtml}</div>
         <div class="picker-row">${materialButtonsHtml}</div>
+        <button id="fuse-btn" class="picker-btn">🔧 Fuse parts</button>
       </div>
       <div id="power-bar-wrap"><div id="power-bar-fill"></div></div>
       <div id="aim-line"></div>
@@ -49,6 +52,7 @@ export class Hud {
     this.resultEl = root.querySelector('#result-stat')!;
     this.fpsEl = root.querySelector('#fps-stat')!;
     this.muteBtn = root.querySelector('#mute-btn')!;
+    this.fuseBtn = root.querySelector('#fuse-btn')!;
     this.powerBarWrap = root.querySelector('#power-bar-wrap')!;
     this.powerBarFill = root.querySelector('#power-bar-fill')!;
     this.aimLine = root.querySelector('#aim-line')!;
@@ -64,6 +68,7 @@ export class Hud {
       btn.addEventListener('click', () => callbacks.onSelectMaterial(id));
     }
     this.muteBtn.addEventListener('click', callbacks.onToggleMute);
+    this.fuseBtn.addEventListener('click', callbacks.onOpenWorkbench);
   }
 
   setScore(score: number): void {

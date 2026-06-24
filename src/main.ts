@@ -10,6 +10,8 @@ import { Effects } from './fx/Effects';
 import { Sound } from './audio/Sound';
 import { buildLevel1 } from './levels/Level1';
 import { getHighScore, setHighScoreIfBetter } from './core/Storage';
+import { Workbench } from './fusion/Workbench';
+import { singlePart } from './fusion/CompoundAsset';
 import type { ShapeId } from './assets/AssetFactory';
 import type { MaterialId } from './assets/materials';
 import './style.css';
@@ -62,6 +64,7 @@ async function main() {
 
   let currentShape: ShapeId = 'brick';
   let currentMaterial: MaterialId = 'rubber';
+  let mode: 'play' | 'workbench' = 'play';
 
   const flipperOpts: FlipperOptions = {
     spawnPoint: new THREE.Vector3(0, 0.5, 0),
@@ -70,8 +73,8 @@ async function main() {
     restSteps: 20,
     minAirTimeBeforeRest: 0.3,
   };
-  const flipper = new Flipper(physics, scene, flipperOpts, currentShape, currentMaterial);
-  loop.register(flipper.body, flipper.mesh);
+  const flipper = new Flipper(physics, scene, flipperOpts, singlePart(currentShape, currentMaterial));
+  loop.register(flipper.body, flipper.object);
 
   const scoring = new Scoring();
 
@@ -81,21 +84,21 @@ async function main() {
   let muted = false;
   const hud = new Hud(hudEl, {
     onSelectShape: (id) => {
-      if (flipper.state !== 'ready' || id === currentShape) return;
+      if (mode !== 'play' || flipper.state !== 'ready' || id === currentShape) return;
       currentShape = id;
       const oldBody = flipper.body;
       flipper.setAsset(currentShape, currentMaterial);
       loop.unregister(oldBody);
-      loop.register(flipper.body, flipper.mesh);
+      loop.register(flipper.body, flipper.object);
       hud.setSelectedShape(id);
     },
     onSelectMaterial: (id) => {
-      if (flipper.state !== 'ready' || id === currentMaterial) return;
+      if (mode !== 'play' || flipper.state !== 'ready' || id === currentMaterial) return;
       currentMaterial = id;
       const oldBody = flipper.body;
       flipper.setAsset(currentShape, currentMaterial);
       loop.unregister(oldBody);
-      loop.register(flipper.body, flipper.mesh);
+      loop.register(flipper.body, flipper.object);
       hud.setSelectedMaterial(id);
     },
     onToggleMute: () => {
@@ -103,6 +106,7 @@ async function main() {
       sound.setMuted(muted);
       hud.setMuted(muted);
     },
+    onOpenWorkbench: () => openWorkbench(),
   });
   hud.setScore(scoring.total);
   hud.setHighScore(getHighScore());
@@ -114,7 +118,39 @@ async function main() {
     const oldBody = flipper.body;
     flipper.reset();
     loop.unregister(oldBody);
-    loop.register(flipper.body, flipper.mesh);
+    loop.register(flipper.body, flipper.object);
+    hud.setPickerEnabled(true);
+  }
+
+  // --- fusion workbench -----------------------------------------------------------
+  const workbenchEl = document.createElement('div');
+  workbenchEl.id = 'workbench';
+  app.appendChild(workbenchEl);
+
+  const workbench = new Workbench(workbenchEl, scene, new THREE.Vector3(0, 1.5, -0.5), {
+    onApply: (parts) => {
+      const oldBody = flipper.body;
+      flipper.setParts(parts);
+      loop.unregister(oldBody);
+      loop.register(flipper.body, flipper.object);
+      closeWorkbench();
+      hud.showResult(parts.length > 1 ? `Fused ${parts.length} parts — give it a flip!` : '');
+    },
+    onExit: () => closeWorkbench(),
+  });
+
+  function openWorkbench(): void {
+    if (mode !== 'play' || flipper.state !== 'ready') return;
+    mode = 'workbench';
+    flipper.object.visible = false;
+    hud.setPickerEnabled(false);
+    workbench.open(currentShape, currentMaterial);
+  }
+
+  function closeWorkbench(): void {
+    workbench.close();
+    mode = 'play';
+    flipper.object.visible = true;
     hud.setPickerEnabled(true);
   }
 
@@ -142,15 +178,15 @@ async function main() {
   }
 
   flipper.onLanded = (result) => {
-    sound.thud(flipper.asset.material.density);
+    sound.thud(flipper.blended.density);
     if (result.upright) sound.upright();
     const summary = describeResult(result.rotations, result.upright, result.bounces, result.hoopCount, result.coinCount, result.burned);
     finishFlip(result, summary);
   };
 
   flipper.onShattered = (result) => {
-    effects.shatter(flipper.mesh.position.clone(), flipper.asset.material.color);
-    flipper.mesh.visible = false;
+    effects.shatter(flipper.object.position.clone(), flipper.blended.color);
+    flipper.object.visible = false;
     sound.shatter();
     finishFlip(result, 'SHATTERED!');
   };
@@ -164,9 +200,10 @@ async function main() {
 
     physics.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
-      const isFlipperHandle = (h: number) => h === flipper.collider.handle;
-      if (!isFlipperHandle(h1) && !isFlipperHandle(h2)) return;
-      const obstacle = level.byHandle.get(isFlipperHandle(h1) ? h2 : h1);
+      const flipper1 = flipper.ownsCollider(h1);
+      const flipper2 = flipper.ownsCollider(h2);
+      if (!flipper1 && !flipper2) return;
+      const obstacle = level.byHandle.get(flipper1 ? h2 : h1);
       if (!obstacle) return;
 
       switch (obstacle.kind) {
@@ -188,7 +225,7 @@ async function main() {
           break;
         case 'firepit':
           if (flipper.registerFireTouch()) {
-            effects.burn(flipper.mesh.position.clone());
+            effects.burn(flipper.object.position.clone());
             sound.burn();
           }
           break;
@@ -196,22 +233,23 @@ async function main() {
     });
 
     physics.drainContactForceEvents(({ collider1, collider2, maxForceMagnitude }) => {
-      const isFlipper = (c: RAPIER.Collider) => c.handle === flipper.collider.handle;
+      const isFlipper = (c: RAPIER.Collider) => flipper.ownsCollider(c.handle);
       if (flipper.state !== 'airborne' || (!isFlipper(collider1) && !isFlipper(collider2))) return;
 
-      const material = flipper.asset.material;
-      if (material.shatters && maxForceMagnitude > fxTuning.shatterThreshold) {
+      const blended = flipper.blended;
+      if (blended.shatters && maxForceMagnitude > fxTuning.shatterThreshold) {
         flipper.shatter();
-      } else if (material.dents && maxForceMagnitude > fxTuning.dentThreshold) {
+      } else if (blended.dents && maxForceMagnitude > fxTuning.dentThreshold) {
         const v = flipper.body.linvel();
         const dir = new THREE.Vector3(v.x, v.y, v.z).normalize();
-        effects.dent(flipper.mesh, dir, Math.min(maxForceMagnitude / 100, 0.3));
+        effects.dent(flipper.object, dir, Math.min(maxForceMagnitude / 100, 0.3));
       }
     });
   };
 
   // coin pickups re-enable after their cooldown
   loop.onTick = (dt) => {
+    workbench.update(dt);
     for (const obstacle of level.obstacles) {
       if (obstacle.kind !== 'coin' || !obstacle.respawnCooldown) continue;
       obstacle.respawnCooldown -= dt;
@@ -234,11 +272,11 @@ async function main() {
   };
   const input = new SlingshotInput(renderer.domElement, inputTuning);
   input.onDragUpdate = (active, power, start, drag) => {
-    if (flipper.state !== 'ready') return;
+    if (mode !== 'play' || flipper.state !== 'ready') return;
     hud.updateDrag(active, power, start, drag);
   };
   input.onRelease = ({ linvel, angvel, power }) => {
-    if (flipper.state !== 'ready') return;
+    if (mode !== 'play' || flipper.state !== 'ready') return;
     flipper.launch(linvel, angvel);
     sound.launch(power);
     hud.updateDrag(false, 0, new THREE.Vector2(), new THREE.Vector2());
