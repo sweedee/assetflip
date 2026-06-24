@@ -11,6 +11,7 @@ export interface SlingshotTuning {
   maxDragPx: number;
   maxLaunchSpeed: number; // vertical toss speed at full power
   maxSidewaysSpeed: number; // horizontal toss speed from horizontal drag
+  maxForwardSpeed: number; // toss distance into the scene (away from camera) at full power
   maxSpinX: number; // tumble spin (the "flip" axis) at full power
   maxSpinY: number; // twist/yaw spin from horizontal drag
 }
@@ -70,10 +71,10 @@ export class SlingshotInput {
 
     if (power < 0.05) return; // ignore taps/jitter
 
-    const { maxDragPx, maxLaunchSpeed, maxSidewaysSpeed, maxSpinX, maxSpinY } = this.tuning;
+    const { maxDragPx, maxLaunchSpeed, maxSidewaysSpeed, maxForwardSpeed, maxSpinX, maxSpinY } = this.tuning;
     const sidewaysFrac = THREE.MathUtils.clamp(drag.x / maxDragPx, -1, 1);
 
-    const linvel = new THREE.Vector3(-sidewaysFrac * maxSidewaysSpeed, power * maxLaunchSpeed, 0);
+    const linvel = new THREE.Vector3(-sidewaysFrac * maxSidewaysSpeed, power * maxLaunchSpeed, -power * maxForwardSpeed);
     const angvel = new THREE.Vector3(-power * maxSpinX, -sidewaysFrac * maxSpinY, 0);
 
     this.onRelease?.({ linvel, angvel, power });

@@ -64,3 +64,61 @@ body {
   transform-origin: 0 50%;
   display: none;
 }
+
+#mute-btn {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  font-size: 18px;
+  line-height: 1;
+  padding: 6px 8px;
+  cursor: pointer;
+  color: #fff;
+}
+
+#asset-picker {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+
+#asset-picker.disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.picker-row {
+  display: flex;
+  gap: 6px;
+}
+
+.picker-btn {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(20, 20, 24, 0.7);
+  color: #fff;
+  cursor: pointer;
+}
+
+.picker-btn[data-material] {
+  border-left: 4px solid var(--swatch, #fff);
+}
+
+.picker-btn.selected {
+  background: rgba(192, 132, 252, 0.5);
+  border-color: #c084fc;
+}
