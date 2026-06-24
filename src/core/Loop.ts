@@ -25,6 +25,9 @@ export class Loop {
   /** Called once per render frame, after physics has been stepped/synced for this frame. */
   onTick: ((dt: number) => void) | null = null;
 
+  /** Called after every fixed physics sub-step (with dt = Physics.STEP), before mesh sync. */
+  onFixedStep: ((dt: number) => void) | null = null;
+
   constructor(physics: Physics, renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     this.physics = physics;
     this.renderer = renderer;
@@ -60,6 +63,7 @@ export class Loop {
 
     while (this.accumulator >= Physics.STEP) {
       this.physics.step();
+      this.onFixedStep?.(Physics.STEP);
       this.accumulator -= Physics.STEP;
     }
 
